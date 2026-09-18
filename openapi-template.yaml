@@ -1,0 +1,201 @@
+# kita API template — the shape, not the business
+#
+# Starting point for any new kita micro-SaaS API. Demonstrates the framework
+# conventions with a fictional "projects" resource: verb-in-path families,
+# success envelope, Error schema, shared pagination params, dual auth,
+# tier-gating response.
+#
+# To start a new service:
+#   1. Copy this file to openapi.yaml
+#   2. Set info.title / servers (or inject via env at build time)
+#   3. Rename the Projects tag + paths + Project schema to your resource
+#   4. Keep components/ as-is — it is the shared contract
+openapi: 3.0.3
+info:
+  title: ${API_TITLE:-Example App API}
+  version: ${API_VERSION:-1.0.0}
+  description: |
+    Conventions demo. Auth: API key (`Authorization: Bearer <api_key>`)
+    or user JWT (`Authorization: Bearer <jwt>`).
+servers:
+  - url: ${API_BASE_URL_PROD:-https://api.example.com/v1}
+    description: Production
+  - url: ${API_BASE_URL_DEV:-https://dev-api.example.com/v1}
+    description: Development
+
+tags:
+  - name: Projects
+    description: Example resource family
+
+security:
+  - ApiKeyAuth: []
+  - JwtAuth: []
+
+paths:
+  /projects/list:
+    get:
+      tags: [Projects]
+      summary: List projects
+      operationId: listProjects
+      security:
+        - ApiKeyAuth: []
+        - JwtAuth: []
+      parameters:
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/OffsetParam'
+        - name: include_archived
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Project list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  projects:
+                    type: array
+                    items: { $ref: '#/components/schemas/Project' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /projects/create:
+    post:
+      tags: [Projects]
+      summary: Create project
+      operationId: createProject
+      security:
+        - JwtAuth: []          # writes require a user token, not an API key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                description: { type: string }
+      responses:
+        '201':
+          description: Project created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+                  project: { $ref: '#/components/schemas/Project' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '402': { $ref: '#/components/responses/UpgradeRequired' }
+
+  /projects/delete:
+    delete:
+      tags: [Projects]
+      summary: Delete project
+      operationId: deleteProject
+      security:
+        - JwtAuth: []
+      parameters:
+        - name: project_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Project deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  message: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: API Key
+      description: 'Programmatic access: Authorization: Bearer <api_key>'
+    JwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'User access: Authorization: Bearer <jwt>'
+
+  parameters:
+    LimitParam:
+      name: limit
+      in: query
+      schema: { type: integer, default: 100, maximum: 500 }
+      description: Maximum number of results
+    OffsetParam:
+      name: offset
+      in: query
+      schema: { type: integer, default: 0 }
+      description: Pagination offset
+    CursorParam:
+      name: cursor
+      in: query
+      schema: { type: string }
+      description: Pagination cursor (timestamp or identifier)
+
+  schemas:
+    Project:
+      type: object
+      properties:
+        project_id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        created_at: { type: string, format: date-time }
+    Pagination:
+      type: object
+      properties:
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+        has_more: { type: boolean }
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+        message: { type: string }
+        code: { type: string }
+
+  responses:
+    BadRequest:
+      description: Bad request - invalid parameters
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: bad_request
+            message: Invalid parameter value
+            code: INVALID_PARAM
+    Unauthorized:
+      description: Unauthorized - missing or invalid authentication
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            error: unauthorized
+            message: Invalid or missing authentication token
+            code: AUTH_REQUIRED
+    UpgradeRequired:
+      description: Upgrade required - feature requires higher tier
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              status: { type: string, example: upgrade_required }
+              message: { type: string }
+              current_tier: { type: string, example: free }
+              required_tier: { type: string, example: pro }
