@@ -65,3 +65,10 @@ secret store. Shapes only, never values.
 - **kita-auth** — the authorizer behind `ApiKeyAuth` / `JwtAuth`
 - **kita-web** — frontend conventions that consume this envelope
 - **kita-py-client** — typed Python client built for this contract
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+If you build on kita-api, keep the NOTICE with your copy.
+
+kita-api is part of [kita](https://github.com/cunicopia-dev/kita), a kit of small parts for building micro-SaaS.
